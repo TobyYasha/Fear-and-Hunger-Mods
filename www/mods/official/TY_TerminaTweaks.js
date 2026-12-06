@@ -71,9 +71,6 @@
  * 
  * [!] GALV_BustMenu Changes:
  * - Fixed bust pictures not appearing when opening the menu.
- * 
- * [!] YSP_VideoPlayer Changes:
- * - Attempt to fix the video freezing bug
  *
  * [!] Place below these plugins or as low as possible:
  * - PrettySleekGauges
@@ -184,7 +181,6 @@
  *
  * Version 2.3 - 12/4/2026
  * - Bust picture fix now only applies when GALV_BustMenu is loaded.
- * - Added tentative fixes for YSP_VideoPlayer video freezing issues.
  */
 
 var TY = TY || {};
@@ -856,133 +852,6 @@ TY.terminaTweaks = TY.terminaTweaks || {};
       }
 
       if (needsRefresh) win.refresh();
-    };
-  }
-
-  //===============================================================
-  // YSP_VideoPlayer
-  //===============================================================
-
-  // NOTE: These are just my attempts at fixing the video freezing bug
-  //       I can't confirm they actually work
-  //       But in my repeated tests so far, no bugs have shown up -SF
-
-  if (window.ysp && ysp.VideoPlayer) {
-    var TY_ysp_textures = [];
-    var TY_ysp_stalls = {};
-
-    /**
-     * Reloads a frozen video and resumes it at the same position.
-     *
-     * @param {HTMLVideoElement} video
-     */
-    var TY_ysp_recoverVideo = function (video) {
-      var time = video.currentTime;
-      var loop = video.loop;
-      var onLoaded = function () {
-        video.removeEventListener("loadeddata", onLoaded);
-        video.currentTime = time;
-        video.loop = loop;
-        video.play();
-      };
-      video.addEventListener("loadeddata", onLoaded);
-      video.load();
-    };
-
-    /**
-     * BUGFIX: Re-attempts play() when the request was rejected
-     *
-     * @alias ysp.VideoPlayer.playVideo
-     */
-    var TY_ysp_playVideo = ysp.VideoPlayer.playVideo;
-    ysp.VideoPlayer.playVideo = function (sprite) {
-      if (!sprite) return;
-      TY_ysp_playVideo.call(this, sprite);
-
-      var video = sprite.texture.baseTexture.source;
-      if (!video || typeof video.play !== "function") return;
-      if (!video._tyRetry) {
-        video._tyRetry = function () {
-          if (video.paused && !video.ended && !video.error) video.play();
-        };
-        video.addEventListener("canplay", video._tyRetry);
-        video.addEventListener("canplaythrough", video._tyRetry);
-      }
-      video._tyRetry();
-    };
-
-    /**
-     * Same retry for the "by id" version, which calls the plugin's
-     * internal play function directly (bypassing the patch above).
-     *
-     * @alias ysp.VideoPlayer.playVideoById
-     */
-    ysp.VideoPlayer.playVideoById = function (id) {
-      var sprite = ysp.VideoPlayer.getVideoById(id);
-      if (sprite) ysp.VideoPlayer.playVideo(sprite);
-    };
-
-    /**
-     * Recovers videos that randomly stop advancing on certain
-     * machines
-     */
-    setInterval(function () {
-      var videos = ysp.VideoPlayer.getVideoMap
-        ? ysp.VideoPlayer.getVideoMap()
-        : {};
-      Object.keys(videos).forEach(function (id) {
-        var sprite = videos[id];
-        if (!sprite || !sprite.texture) return;
-
-        var video = sprite.texture.baseTexture.source;
-        var stall =
-          TY_ysp_stalls[id] ||
-          (TY_ysp_stalls[id] = { time: -1, count: 0, recoveries: 0 });
-
-        if (video.error || video.paused || video.ended) {
-          stall.count = 0;
-          return;
-        }
-        if (video.currentTime !== stall.time) {
-          stall.time = video.currentTime;
-          stall.count = 0;
-          stall.recoveries = 0;
-          return;
-        }
-        if (++stall.count < 6) return;
-        stall.count = 0;
-        if (stall.recoveries < 3) {
-          stall.recoveries++;
-          TY_ysp_recoverVideo(video);
-        }
-      });
-    }, 500);
-
-    /**
-     * BUGFIX: Prevents "isReady" from blocking the game forever when a
-     *         video fails to load.
-     *
-     * @alias ysp.VideoPlayer.loadVideo
-     */
-    var TY_ysp_loadVideo = ysp.VideoPlayer.loadVideo;
-    ysp.VideoPlayer.loadVideo = function (name) {
-      var texture = TY_ysp_loadVideo.call(this, name);
-      if (TY_ysp_textures.indexOf(texture) === -1)
-        TY_ysp_textures.push(texture);
-      return texture;
-    };
-
-    /**
-     * @alias ysp.VideoPlayer.isReady
-     */
-    var TY_ysp_isReady = ysp.VideoPlayer.isReady;
-    ysp.VideoPlayer.isReady = function () {
-      if (TY_ysp_isReady.call(this)) return true;
-      return TY_ysp_textures.every(function (texture) {
-        return (
-          texture.baseTexture.hasLoaded || texture.baseTexture.source.error
-        );
-      });
     };
   }
 //==========================================================
