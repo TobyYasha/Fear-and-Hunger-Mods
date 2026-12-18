@@ -34,7 +34,9 @@
  * - Fixed flickering of event sprites using character images.
  * 
  * - Fixed pixel gaps between event sprites and map tiles during fast scrolling.
- 
+ *
+ * - Added input buffering and fixed bug where quick diagonal taps could sometimes get dropped
+ *
  * [!] PrettySleekGauges Changes:
  * - Fixed gauges not clearing number values when updating.
  *
@@ -181,6 +183,7 @@
  *
  * Version 2.3 - 12/4/2026
  * - Bust picture fix now only applies when GALV_BustMenu is loaded.
+ * - Added input buffering and fixed bug where quick diagonal taps could sometimes get dropped
  */
 
 var TY = TY || {};
