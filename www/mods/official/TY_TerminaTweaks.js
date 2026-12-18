@@ -854,6 +854,229 @@ TY.terminaTweaks = TY.terminaTweaks || {};
       if (needsRefresh) win.refresh();
     };
   }
+
+  //===============================================================
+  // Player Input Buffer
+  //===============================================================
+
+  var TY_PlayerInputBuffer_BUFFER_TIME = 300;
+  var TY_PlayerInputBuffer_DIAGONAL_PAIR_WINDOW = 50;
+
+  /**
+   * Note: Installs the player input hooks after every plugin has loaded.
+   */
+  var TY_PlayerInputBuffer_install = function () {
+    var TY_Game_Player_getInputDirection =
+      Game_Player.prototype.getInputDirection;
+    var TY_Game_Player_moveByInput = Game_Player.prototype.moveByInput;
+
+    var TY_PlayerInputBuffer_move = function (player, direction) {
+      TY_PlayerInputBuffer_clearPending();
+      TY_PlayerInputBuffer_suppliedDirection = direction;
+
+      try {
+        TY_Game_Player_moveByInput.call(player);
+      } finally {
+        TY_PlayerInputBuffer_suppliedDirection = 0;
+      }
+    };
+
+    /**
+     * NOTE: SF_DiagonalSlide reads this before moving.
+     *
+     * @alias Game_Player.prototype.getInputDirection
+     */
+    Game_Player.prototype.getInputDirection = function () {
+      if (TY_PlayerInputBuffer_suppliedDirection > 0) {
+        return TY_PlayerInputBuffer_suppliedDirection;
+      }
+
+      return TY_Game_Player_getInputDirection.call(this);
+    };
+
+    /**
+     * BUGFIX: RMMV ignores input received while the current grid step moves.
+     *
+     * @alias Game_Player.prototype.moveByInput
+     */
+    Game_Player.prototype.moveByInput = function () {
+      if (!this.canMove()) {
+        TY_PlayerInputBuffer_clearPending();
+        TY_Game_Player_moveByInput.call(this);
+        return;
+      }
+
+      if (this.isMoving()) {
+        TY_Game_Player_moveByInput.call(this);
+        return;
+      }
+
+      var now = performance.now();
+      var live = TY_Game_Player_getInputDirection.call(this);
+      var pending = TY_PlayerInputBuffer_direction;
+      var usable = pending > 0 && now <= TY_PlayerInputBuffer_expiresAt;
+      var augment =
+        live > 0 &&
+        live !== pending &&
+        TY_PlayerInputBuffer_canExtendLive(pending, live);
+
+      if (usable && (live === 0 || augment)) {
+        TY_PlayerInputBuffer_move(this, pending);
+        return;
+      }
+
+      TY_PlayerInputBuffer_clearPending();
+      TY_Game_Player_moveByInput.call(this);
+    };
+  };
+
+  var TY_PlayerInputBuffer_canExtendLive = function (diagonal, live) {
+    if (diagonal <= 0 || diagonal % 2 === 0) return false;
+
+    if (live === 6) return diagonal === 3 || diagonal === 9;
+    if (live === 4) return diagonal === 1 || diagonal === 7;
+    if (live === 2) return diagonal === 1 || diagonal === 3;
+    if (live === 8) return diagonal === 7 || diagonal === 9;
+    return false;
+  };
+
+  var TY_PlayerInputBuffer_heldDirection = function () {
+    var x = 0;
+    var y = 0;
+
+    Object.keys(TY_PlayerInputBuffer_keys).forEach(function (key) {
+      var action = TY_PlayerInputBuffer_keys[key].action;
+      if (action === "left") x--;
+      if (action === "right") x++;
+      if (action === "up") y--;
+      if (action === "down") y++;
+    });
+
+    x = x.clamp(-1, 1);
+    y = y.clamp(-1, 1);
+    if (x === 0 && y === 0) return 0;
+
+    if (
+      x !== 0 &&
+      y !== 0 &&
+      typeof $gamePlayer.isDiagonalEnabled === "function" &&
+      !$gamePlayer.isDiagonalEnabled()
+    ) {
+      if (Input._preferredAxis === "x") y = 0;
+      else x = 0;
+    }
+
+    return 5 - y * 3 + x;
+  };
+
+  var TY_PlayerInputBuffer_remember = function () {
+    var direction = TY_PlayerInputBuffer_heldDirection();
+    if (direction <= 0) return;
+
+    TY_PlayerInputBuffer_direction = direction;
+    TY_PlayerInputBuffer_expiresAt =
+      performance.now() + TY_PlayerInputBuffer_BUFFER_TIME;
+  };
+
+  var TY_PlayerInputBuffer_commitHeldKeys = function () {
+    if (!$gamePlayer || !$gamePlayer.isMoving()) return;
+
+    Object.keys(TY_PlayerInputBuffer_keys).forEach(function (key) {
+      TY_PlayerInputBuffer_keys[key].committed = true;
+    });
+  };
+
+  var TY_PlayerInputBuffer_onKeyDown = function (event) {
+    var action = Input.keyMapper ? Input.keyMapper[event.keyCode] : "";
+    var isDirection =
+      action === "up" ||
+      action === "down" ||
+      action === "left" ||
+      action === "right";
+
+    if (!isDirection || event.repeat) return;
+
+    TY_PlayerInputBuffer_commitHeldKeys();
+    TY_PlayerInputBuffer_keys[event.keyCode] = {
+      action: action,
+      pressedAt: performance.now(),
+      committed: false,
+    };
+
+    if (TY_PlayerInputBuffer_canCapture()) TY_PlayerInputBuffer_remember();
+  };
+
+  var TY_PlayerInputBuffer_onKeyUp = function (event) {
+    TY_PlayerInputBuffer_commitHeldKeys();
+
+    var entry = TY_PlayerInputBuffer_keys[event.keyCode];
+    delete TY_PlayerInputBuffer_keys[event.keyCode];
+
+    if (!entry || !TY_PlayerInputBuffer_canCapture()) return;
+
+    var pairedDiagonal = Object.keys(TY_PlayerInputBuffer_keys).some(
+      function (key) {
+        var other = TY_PlayerInputBuffer_keys[key];
+        return (
+          !entry.committed &&
+          !other.committed &&
+          Math.abs(other.pressedAt - entry.pressedAt) <=
+            TY_PlayerInputBuffer_DIAGONAL_PAIR_WINDOW
+        );
+      },
+    );
+
+    if (pairedDiagonal) return;
+
+    var newestRemaining = Object.keys(TY_PlayerInputBuffer_keys).reduce(
+      function (newest, key) {
+        return Math.max(newest, TY_PlayerInputBuffer_keys[key].pressedAt);
+      },
+      -Infinity,
+    );
+
+    if (newestRemaining === -Infinity || entry.pressedAt <= newestRemaining) {
+      TY_PlayerInputBuffer_remember();
+    }
+  };
+
+  var TY_PlayerInputBuffer_canCapture = function () {
+    return !!(
+      SceneManager._scene instanceof Scene_Map &&
+      $gamePlayer &&
+      $gamePlayer.canMove()
+    );
+  };
+
+  var TY_PlayerInputBuffer_clearPending = function () {
+    TY_PlayerInputBuffer_direction = 0;
+    TY_PlayerInputBuffer_expiresAt = 0;
+  };
+
+  var TY_PlayerInputBuffer_clear = function () {
+    TY_PlayerInputBuffer_keys = {};
+    TY_PlayerInputBuffer_clearPending();
+  };
+
+  var TY_Scene_Boot_start_inputBuffer = Scene_Boot.prototype.start;
+
+  Scene_Boot.prototype.start = function () {
+    TY_PlayerInputBuffer_install();
+    TY_Scene_Boot_start_inputBuffer.call(this);
+  };
+
+  window.addEventListener("keydown", TY_PlayerInputBuffer_onKeyDown, true);
+  window.addEventListener("keyup", TY_PlayerInputBuffer_onKeyUp, true);
+  window.addEventListener("blur", TY_PlayerInputBuffer_clear);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) TY_PlayerInputBuffer_clear();
+  });
+
+  var TY_PlayerInputBuffer_keys = {};
+  var TY_PlayerInputBuffer_direction = 0;
+  var TY_PlayerInputBuffer_expiresAt = 0;
+  var TY_PlayerInputBuffer_suppliedDirection = 0;
+
 //==========================================================
     // End of File
 //==========================================================
