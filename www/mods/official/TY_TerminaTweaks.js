@@ -842,11 +842,9 @@ TY.terminaTweaks = TY.terminaTweaks || {};
         if (bitmap._image && bitmap._image.complete) {
           if (!bitmap._tyBustRepaired) {
             bitmap._tyBustRepaired = true;
-            if (bitmap._loadingState !== "decoded") {
-              bitmap._context.drawImage(bitmap._image, 0, 0);
-              bitmap._setDirty();
-              needsRefresh = true;
-            }
+            bitmap._context.drawImage(bitmap._image, 0, 0);
+            bitmap._setDirty();
+            needsRefresh = true;
           }
         } else if (!bitmap._tyBustHooked) {
           bitmap._tyBustHooked = true;
