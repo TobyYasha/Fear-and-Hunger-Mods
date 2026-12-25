@@ -2,7 +2,7 @@
 /*:
  * @plugindesc v1.2.0 Displays Basic Stats, Element Resistances and
  * Inflictable Negative States in the Equipment Scene.
- * @author Toby Yasha, Yanfly, 咸鱼鱼糕
+ * @author Toby Yasha & Yanfly
  *
  * @param Localization
  * @text Localization
@@ -32,7 +32,6 @@
  * Version 1.2.0: [12/25/2026]
  * - Added a auto sort changes toggle that auto-sorts changed stats first.
  * - Added a inflicts row showing negative-state icons.
- * - Added localization parameters
  *
  * Version 1.1.1: [4/25/2025]
  * - Changed "Hit Rate" display from "value - 1" to "value"
@@ -170,6 +169,21 @@ Imported.TY_DetailedEquip = true;
   _.sortHintHeight = 20;
   _.sortHintFontSize = 16;
 
+  // Runtime fallback when the plugin parameter is missing or a field is empty.
+  var DEFAULT_LOCALIZATION = {
+    HitRate: "Hit Rate",
+    CritRate: "Crit Rate",
+    Evasion: "Evasion",
+    MEvasion: "M. Evasion",
+    Resistance: "Resistance",
+    MResistance: "M. Resistance",
+    PrevPage: "Prev Page",
+    NextPage: "Next Page",
+    Inflicts: "Inflicts",
+    SortHintOn: "[S] Auto Sort Changes: ON",
+    SortHintOff: "[S] Auto Sort Changes: OFF",
+  };
+
   var localizationParams = PluginManager.parameters("TY_DetailedEquip") || {};
   var localizationPreset = {};
   try {
@@ -192,7 +206,10 @@ Imported.TY_DetailedEquip = true;
 
   var localizedText = function (key) {
     var value = localizationPreset[key];
-    return value === undefined || value === null ? key : String(value);
+    if (value === undefined || value === null || String(value).trim() === "") {
+      return DEFAULT_LOCALIZATION[key];
+    }
+    return String(value);
   };
   _.statNamesXparam = {
     0: localizedText("HitRate"),
@@ -1058,15 +1075,16 @@ Imported.TY_DetailedEquip = true;
 
   Window_StatCompare.prototype.drawIndicator = function (direction, rect) {
     const leftDirection = Window_StatCompare.PAGE_DIRECTION_LEFT;
+    const isLeft = leftDirection === direction;
     const padding = 32;
 
-    const rectX = leftDirection === direction ? 0 : rect.width;
-    const textX =
-      leftDirection === direction ? padding / 2 : rect.width + padding;
+    const rectX = isLeft ? 0 : rect.width;
+    const textX = isLeft ? padding / 2 : rect.width;
     const text = this.getPageIndicatorText(direction);
+    const maxWidth = isLeft ? this.textWidth(text) : rect.width - padding / 2;
 
     this.drawDarkRect(rectX, rect.y, rect.width, rect.height);
-    this.drawText(text, textX, rect.y, this.textWidth(text), "center");
+    this.drawText(text, textX, rect.y, maxWidth, isLeft ? "center" : "right");
   };
 
   // Deprecated
