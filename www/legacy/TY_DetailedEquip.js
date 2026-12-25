@@ -2,7 +2,7 @@
 /*:
  * @plugindesc v1.2.0 Displays Basic Stats, Element Resistances and
  * Inflictable Negative States in the Equipment Scene.
- * @author Toby Yasha & Yanfly
+ * @author Toby Yasha, Yanfly, 咸鱼鱼糕
  *
  * @param Localization
  * @text Localization
