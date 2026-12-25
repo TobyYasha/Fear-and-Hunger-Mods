@@ -1,5 +1,5 @@
 /*:
- * @plugindesc v2.3 - Includes a list of QoL and General changes to the game.
+ * @plugindesc v2.4 - Includes a list of QoL and General changes to the game.
  * @author Toby Yasha, Fokuto, Nemesis, Atlasle, 咸鱼鱼糕
  *
  * @help
@@ -73,6 +73,12 @@
  * 
  * [!] GALV_BustMenu Changes:
  * - Fixed bust pictures not appearing when opening the menu.
+ *
+ * [!] Olivia_OctoBattle Changes:
+ * - Allows Rev Points to be adjusted with Page Up and Page Down while
+ *   selecting an enemy body part. If a selected action with a Rev Point requirement
+ *   cannot have its Rev Points removed during target selection, increasing Rev Points is only
+ *   allowed if the action's requirement is still met.
  *
  * [!] Place below these plugins or as low as possible:
  * - PrettySleekGauges
@@ -184,6 +190,10 @@
  * Version 2.3 - 12/4/2026
  * - Bust picture fix now only applies when GALV_BustMenu is loaded.
  * - Added input buffering and fixed bug where quick diagonal taps could sometimes get dropped
+
+ * Version 2.4 - 12/25/2026
+ * - Allowed Olivia_OctoBattle's Boost Point controls to be used while selecting
+ *   enemy body parts.
  */
 
 var TY = TY || {};
@@ -649,6 +659,154 @@ TY.terminaTweaks = TY.terminaTweaks || {};
         }
     };
 
+  //===============================================================
+  // Window_BattleEnemy
+  //===============================================================
+
+  /**
+   * Whether the Window_BattleEnemy Boost Point patch is installed.
+   */
+  var TY_Window_BattleEnemy_boostInstalled = false;
+
+  /**
+   * Gets an action's Boost Point requirement, if it has one.
+   */
+  var TY_Window_BattleEnemy_boostRequirement = function (item) {
+    if (!item || !item.note) return null;
+    return item.note.match(/<Require (?:(\d+)|(>=|>|=|<=|<) (\d+)) BP>/i);
+  };
+
+  /**
+   * Checks whether a Boost Point value satisfies an action's requirement.
+   */
+  var TY_Window_BattleEnemy_meetsBoostRequirement = function (item, bp) {
+    var match = TY_Window_BattleEnemy_boostRequirement(item);
+    if (!match) return true;
+    var operator = match[2] || ">=";
+    var required = Number(match[1] || match[3]);
+    switch (operator) {
+      case ">=":
+        return bp >= required;
+      case ">":
+        return bp > required;
+      case "=":
+        return bp === required;
+      case "<=":
+        return bp <= required;
+      case "<":
+        return bp < required;
+      default:
+        return false;
+    }
+  };
+
+  /**
+   * Checks if Boost Points can be changed during body-part selection.
+   *
+   * NOTE: Actions with a Boost Point requirement cannot be unboosted.
+   *
+   */
+  var TY_Window_BattleEnemy_canAdjustBoost = function (window, delta) {
+    var scene = SceneManager._scene;
+    if (
+      !(scene instanceof Scene_Battle) ||
+      scene._enemyWindow !== window ||
+      !window.isOpenAndActive() ||
+      !BattleManager.isInputting()
+    ) {
+      return false;
+    }
+
+    var actor = BattleManager.actor();
+    var action = BattleManager.inputtingAction();
+    var item = action && action.item();
+    if (!actor || !item) return false;
+
+    if (delta > 0) {
+      return (
+        actor.canBoostBP() &&
+        TY_Window_BattleEnemy_meetsBoostRequirement(item, actor.useBP() + 1)
+      );
+    }
+    return (
+      actor.canUnboostBP() && !TY_Window_BattleEnemy_boostRequirement(item)
+    );
+  };
+
+  /**
+   * Temporarily lets Olivia's Boost command run from the target window.
+   *
+   * NOTE: YEP draws the enemy name directly in the help window, so it needs to
+   * be redrawn after Olivia's refresh.
+   */
+  var TY_Window_BattleEnemy_callCursor = function (
+    window,
+    cursorFunction,
+    allowBoostControl,
+  ) {
+    if (!allowBoostControl) {
+      cursorFunction.call(window);
+      return;
+    }
+
+    var wasRestricted = window._isBoostRestricted;
+    window._isBoostRestricted = false;
+    try {
+      cursorFunction.call(window);
+      if (typeof window.updateHelp === "function") window.updateHelp();
+    } finally {
+      window._isBoostRestricted = wasRestricted;
+    }
+  };
+
+  /**
+   * NOTE: TY may be loaded before Olivia_OctoBattle, so this also runs from
+   * Scene_Boot.start after all plugins have loaded.
+   */
+  var TY_Window_BattleEnemy_installBoostControl = function () {
+    if (TY_Window_BattleEnemy_boostInstalled) return;
+    if (
+      !Imported.Olivia_OctoBattle ||
+      !Olivia.OctoBattle.BoostPoint.Enabled ||
+      !Olivia.OctoBattle.BoostPoint.LRButtons
+    ) {
+      return;
+    }
+
+    var cursorPagedown = Window_BattleEnemy.prototype.cursorPagedown;
+    var cursorPageup = Window_BattleEnemy.prototype.cursorPageup;
+
+    /**
+     * Uses Page Down to boost during enemy target selection.
+     *
+     * @alias Window_BattleEnemy.prototype.cursorPagedown
+     */
+    Window_BattleEnemy.prototype.cursorPagedown = function () {
+      TY_Window_BattleEnemy_callCursor(
+        this,
+        cursorPagedown,
+        TY_Window_BattleEnemy_canAdjustBoost(this, 1),
+      );
+    };
+
+    /**
+     * Uses Page Up to unboost during enemy target selection.
+     *
+     * @alias Window_BattleEnemy.prototype.cursorPageup
+     */
+    Window_BattleEnemy.prototype.cursorPageup = function () {
+      TY_Window_BattleEnemy_callCursor(
+        this,
+        cursorPageup,
+        TY_Window_BattleEnemy_canAdjustBoost(this, -1),
+      );
+    };
+
+    TY_Window_BattleEnemy_boostInstalled = true;
+  };
+  TY_Window_BattleEnemy_installBoostControl();
+	
+	
 //===============================================================
     // SceneManager
 //===============================================================
@@ -1063,6 +1221,7 @@ TY.terminaTweaks = TY.terminaTweaks || {};
 
   Scene_Boot.prototype.start = function () {
     TY_PlayerInputBuffer_install();
+    TY_Window_BattleEnemy_installBoostControl();
     TY_Scene_Boot_start_inputBuffer.call(this);
   };
 
