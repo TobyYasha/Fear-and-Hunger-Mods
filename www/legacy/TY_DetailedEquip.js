@@ -4,6 +4,12 @@
  * Inflictable Negative States in the Equipment Scene.
  * @author Toby Yasha & Yanfly
  *
+ * @param Localization
+ * @text Localization
+ * @type struct<LocalizationPreset>
+ * @desc Editable display-text preset. Defaults to the original English labels.
+ * @default {"HitRate":"Hit Rate","CritRate":"Crit Rate","Evasion":"Evasion","MEvasion":"M. Evasion","Resistance":"Resistance","MResistance":"M. Resistance","PrevPage":"Prev Page","NextPage":"Next Page","Inflicts":"Inflicts","SortHintOn":"[S] Auto Sort Changes: ON","SortHintOff":"[S] Auto Sort Changes: OFF"}
+ *
  * @help
  *
  * This plugin is used to display Basic Stats, Element Resistances and icons
@@ -26,6 +32,7 @@
  * Version 1.2.0: [12/25/2026]
  * - Added a auto sort changes toggle that auto-sorts changed stats first.
  * - Added a inflicts row showing negative-state icons.
+ * - Added localization parameters
  *
  * Version 1.1.1: [4/25/2025]
  * - Changed "Hit Rate" display from "value - 1" to "value"
@@ -49,6 +56,63 @@
  * Version 1.0.1:
  * - Mod should now work even without editing the plugins.js file.
  *
+ */
+
+/*~struct~LocalizationPreset:
+ * @param HitRate
+ * @text Hit Rate
+ * @desc Display name for Hit Rate.
+ * @default Hit Rate
+ *
+ * @param CritRate
+ * @text Crit Rate
+ * @desc Display name for Crit Rate.
+ * @default Crit Rate
+ *
+ * @param Evasion
+ * @text Evasion
+ * @desc Display name for Evasion.
+ * @default Evasion
+ *
+ * @param MEvasion
+ * @text M. Evasion
+ * @desc Display name for M. Evasion.
+ * @default M. Evasion
+ *
+ * @param Resistance
+ * @text Resistance
+ * @desc Display name for Resistance.
+ * @default Resistance
+ *
+ * @param MResistance
+ * @text M. Resistance
+ * @desc Display name for M. Resistance.
+ * @default M. Resistance
+ *
+ * @param PrevPage
+ * @text Prev Page
+ * @desc Text for moving to the previous page.
+ * @default Prev Page
+ *
+ * @param NextPage
+ * @text Next Page
+ * @desc Text for moving to the next page.
+ * @default Next Page
+ *
+ * @param Inflicts
+ * @text Inflicts
+ * @desc Label for the negative-state row.
+ * @default Inflicts
+ *
+ * @param SortHintOn
+ * @text Sort Hint (ON)
+ * @desc Full hint text shown while selecting equipment with auto-sort enabled.
+ * @default [S] Auto Sort Changes: ON
+ *
+ * @param SortHintOff
+ * @text Sort Hint (OFF)
+ * @desc Full hint text shown while selecting equipment with auto-sort disabled.
+ * @default [S] Auto Sort Changes: OFF
  */
 
 var TY = TY || {};
@@ -89,31 +153,11 @@ Imported.TY_DetailedEquip = true;
   // BLUNT, SLASH, PIERCE, FIRE, OTHERWORDLY
   _.statIdsElement = [1, 2, 3, 4, 6];
 
-  // Contains the names of displayed stats
-  _.statNamesXparam = {
-    0: "Hit Rate",
-    2: "Crit Rate",
-    1: "Evasion",
-    4: "M. Evasion",
-  };
-
-  // Contains the names of displayed stats
-  _.statNamesSparam = {
-    6: "Resistance",
-    7: "M. Resistance",
-  };
-
   _.pageOrder = [_.PAGE_TYPE_BASIC, _.PAGE_TYPE_RESIST, _.PAGE_TYPE_COMPLEX];
 
   _.leftArrowSymbol = "\u2190";
 
   _.rightArrowSymbol = "\u2192";
-
-  _.prevPageText = "Prev Page";
-
-  _.nextPageText = "Next Page";
-
-  _.negativeStatesText = "Inflicts";
 
   _.minStatusIconSize = 12;
   _.statusArrowGap = 6;
@@ -121,11 +165,51 @@ Imported.TY_DetailedEquip = true;
 
   _.autoSortRows = true;
   _.sortToggleKeyCode = 83;
-  _.sortHintKey = "S";
   _.comparePadding = 8;
   _.compareLineHeight = 36;
   _.sortHintHeight = 20;
   _.sortHintFontSize = 16;
+
+  var localizationParams = PluginManager.parameters("TY_DetailedEquip") || {};
+  var localizationPreset = {};
+  try {
+    var rawLocalizationPreset = localizationParams["Localization"] || "";
+    if (rawLocalizationPreset) {
+      var parsedLocalizationPreset =
+        typeof rawLocalizationPreset === "string"
+          ? JSON.parse(rawLocalizationPreset)
+          : rawLocalizationPreset;
+      if (
+        parsedLocalizationPreset &&
+        typeof parsedLocalizationPreset === "object"
+      ) {
+        localizationPreset = parsedLocalizationPreset;
+      }
+    }
+  } catch (e) {
+    localizationPreset = {};
+  }
+
+  var localizedText = function (key) {
+    var value = localizationPreset[key];
+    return value === undefined || value === null ? key : String(value);
+  };
+  _.statNamesXparam = {
+    0: localizedText("HitRate"),
+    2: localizedText("CritRate"),
+    1: localizedText("Evasion"),
+    4: localizedText("MEvasion"),
+  };
+  _.statNamesSparam = {
+    6: localizedText("Resistance"),
+    7: localizedText("MResistance"),
+  };
+  _.prevPageText = localizedText("PrevPage");
+  _.nextPageText = localizedText("NextPage");
+  _.negativeStatesText = localizedText("Inflicts");
+  _.sortHintOn = localizedText("SortHintOn");
+  _.sortHintOff = localizedText("SortHintOff");
+  _.localizationPreset = localizationPreset;
 
   //==========================================================
   // Window_StatCompare
@@ -156,12 +240,7 @@ Imported.TY_DetailedEquip = true;
   };
 
   Window_StatCompare.prototype.getSortHintText = function () {
-    return (
-      "[" +
-      _.sortHintKey +
-      "] Auto Sort Changes: " +
-      (_.autoSortRows ? "ON" : "OFF")
-    );
+    return _.autoSortRows ? _.sortHintOn : _.sortHintOff;
   };
 
   Window_StatCompare.prototype.getSortHintOffset = function () {
