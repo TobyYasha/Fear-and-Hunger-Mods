@@ -7,7 +7,7 @@
  * @param Localization
  * @text Localization
  * @type struct<LocalizationPreset>
- * @desc Editable display-text preset. Defaults to the original English labels.
+ * @desc Editable display-text preset. Defaults to English labels.
  * @default {"HitRate":"Hit Rate","CritRate":"Crit Rate","Evasion":"Evasion","MEvasion":"M. Evasion","Resistance":"Resistance","MResistance":"M. Resistance","PrevPage":"Prev Page","NextPage":"Next Page","Inflicts":"Inflicts","SortHintOn":"[S] Auto Sort Changes: ON","SortHintOff":"[S] Auto Sort Changes: OFF"}
  *
  * @help
@@ -31,7 +31,7 @@
  * ============================================================================
  * Version 1.2.0: [12/25/2026]
  * - Added a auto sort changes toggle that auto-sorts changed stats first.
- * - Added a inflicts row showing negative-state icons.
+ * - Added an Inflicts row for attack-applied negative states.
  *
  * Version 1.1.1: [4/25/2025]
  * - Changed "Hit Rate" display from "value - 1" to "value"
@@ -100,7 +100,7 @@
  *
  * @param Inflicts
  * @text Inflicts
- * @desc Label for the negative-state row.
+ * @desc Label for negative states applied by attacks.
  * @default Inflicts
  *
  * @param SortHintOn
@@ -184,6 +184,11 @@ Imported.TY_DetailedEquip = true;
     SortHintOff: "[S] Auto Sort Changes: OFF",
   };
 
+  // Accept presets saved while the label was named OnHitDebuffs.
+  var LEGACY_LOCALIZATION_KEYS = {
+    Inflicts: "OnHitDebuffs",
+  };
+
   var localizationParams = PluginManager.parameters("TY_DetailedEquip") || {};
   var localizationPreset = {};
   try {
@@ -204,9 +209,17 @@ Imported.TY_DetailedEquip = true;
     localizationPreset = {};
   }
 
+  var hasLocalizedText = function (value) {
+    return value !== undefined && value !== null && String(value).trim() !== "";
+  };
+
   var localizedText = function (key) {
     var value = localizationPreset[key];
-    if (value === undefined || value === null || String(value).trim() === "") {
+    var legacyKey = LEGACY_LOCALIZATION_KEYS[key];
+    if (!hasLocalizedText(value) && legacyKey) {
+      value = localizationPreset[legacyKey];
+    }
+    if (!hasLocalizedText(value)) {
       return DEFAULT_LOCALIZATION[key];
     }
     return String(value);
@@ -655,7 +668,10 @@ Imported.TY_DetailedEquip = true;
 
     if (pageType === _.PAGE_TYPE_BASIC) {
       var stateEntries = this.getInflictableNegativeStateEntries();
-      if (stateEntries.length > 0) {
+      if (
+        stateEntries.length > 0 &&
+        this.shouldDisplayInflictableNegativeStates(stateEntries)
+      ) {
         var statusChanged = false;
         for (var j = 0; j < stateEntries.length; j++) {
           if (stateEntries[j].change !== "unchanged") {
@@ -728,6 +744,126 @@ Imported.TY_DetailedEquip = true;
       }
     }
     return entries;
+  };
+
+  Window_StatCompare.prototype.getEquipmentDisplayContext = function () {
+    var scene = SceneManager._scene;
+    if (!scene) return null;
+
+    var itemWindow;
+    var slotWindow;
+    if (scene instanceof Scene_Equip) {
+      itemWindow = scene._itemWindow;
+      slotWindow = scene._slotWindow;
+    } else if (scene instanceof Scene_Battle) {
+      itemWindow = scene._equipItemWindow;
+      slotWindow = scene._slotWindow;
+    } else {
+      return null;
+    }
+
+    if (this._tempActor && itemWindow && itemWindow.active && slotWindow) {
+      var previewSlotId = itemWindow._slotId;
+      if (
+        previewSlotId === undefined ||
+        previewSlotId === null ||
+        previewSlotId < 0
+      ) {
+        previewSlotId = slotWindow.index();
+      }
+      return {
+        slotId: previewSlotId,
+        item: itemWindow.item(),
+        preview: true,
+      };
+    }
+    if (slotWindow && slotWindow.active) {
+      return {
+        slotId: slotWindow.index(),
+        item: null,
+        preview: false,
+      };
+    }
+    return null;
+  };
+
+  Window_StatCompare.prototype.getEquippedItemAtSlot = function (slotId) {
+    var actor = this._actor;
+    if (!actor || slotId === undefined || slotId === null || slotId < 0) {
+      return null;
+    }
+    var equips = actor.equips();
+    if (!equips) return null;
+    return equips[slotId] || null;
+  };
+
+  Window_StatCompare.prototype.isWeaponEquipmentContext = function (
+    actor,
+    slotId,
+    currentItem,
+    item,
+  ) {
+    var equipSlots = actor && actor.equipSlots ? actor.equipSlots() : null;
+    if (equipSlots && slotId >= 0 && equipSlots[slotId] === 1) return true;
+    return !!(DataManager.isWeapon(currentItem) || DataManager.isWeapon(item));
+  };
+
+  Window_StatCompare.prototype.getItemAttackStateIds = function (item) {
+    var stateIds = [];
+    if (!item || !item.traits) return stateIds;
+    for (var i = 0; i < item.traits.length; i++) {
+      var trait = item.traits[i];
+      if (
+        trait.code !== Game_BattlerBase.TRAIT_ATTACK_STATE ||
+        trait.value <= 0
+      ) {
+        continue;
+      }
+      if (stateIds.indexOf(trait.dataId) < 0) {
+        stateIds.push(trait.dataId);
+      }
+    }
+    return stateIds;
+  };
+
+  Window_StatCompare.prototype.itemContributesToNegativeStates = function (
+    item,
+    stateEntries,
+  ) {
+    var stateIds = this.getItemAttackStateIds(item);
+    for (var i = 0; i < stateEntries.length; i++) {
+      var entry = stateEntries[i];
+      if (entry.change !== "removed" && stateIds.indexOf(entry.stateId) >= 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  Window_StatCompare.prototype.shouldDisplayInflictableNegativeStates = function (
+    stateEntries,
+  ) {
+    var context = this.getEquipmentDisplayContext();
+    if (!context) return true;
+
+    var actor = this._actor;
+    var currentItem = this.getEquippedItemAtSlot(context.slotId);
+    var item = context.preview ? context.item : currentItem;
+    if (
+      this.isWeaponEquipmentContext(
+        actor,
+        context.slotId,
+        currentItem,
+        item,
+      )
+    ) {
+      return true;
+    }
+
+    for (var i = 0; i < stateEntries.length; i++) {
+      if (stateEntries[i].change !== "unchanged") return true;
+    }
+    return this.itemContributesToNegativeStates(item, stateEntries);
   };
 
   Window_StatCompare.prototype.getInflictableNegativeStates = function (actor) {
@@ -1136,6 +1272,7 @@ Imported.TY_DetailedEquip = true;
     ) {
       this._statusWindow.endPreviewSession(true);
       this._statusWindow.setTempActor(null);
+      this._statusWindow.refresh();
     }
   };
 
