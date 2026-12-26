@@ -70,7 +70,7 @@
  *
  * [!] Olivia_OctoBattle Changes:
  * - Opening actions such as FIRST_ATTACKS and En Garde no longer regenerate
- *   Boost Points before the first normal turn.
+ *   Rev Points before the first normal turn.
  * - Allows Rev Points to be adjusted with Page Up and Page Down while
  *   selecting an enemy body part. If a selected action with a Rev Point requirement
  *   cannot have its Rev Points removed during target selection, increasing Rev Points is only
@@ -202,14 +202,14 @@
  * - Added input buffering and fixed bug where quick diagonal taps could sometimes get dropped
 
  * Version 2.4 - 12/25/2026
- * - Allowed Olivia_OctoBattle's Boost Point controls to be used while selecting
+ * - Allowed Olivia_OctoBattle's rev Point controls to be used while selecting
  *   enemy body parts.
  *
  * Version 2.5 - 12/26/2026
  * - Extra-turn equipment changes now consume the extra turn and immediately
  *   refresh equipment-dependent skills and actor battle images.
  * - Opening actions such as FIRST_ATTACKS and En Garde no longer regenerate
- *   free Boost Points or let enemies take voluntary/forced actions or resolve
+ *   free Rev Points or let enemies take voluntary/forced actions or resolve
  *   turn-end effects before the first normal turn, Counterattacks and magic
  *   reflection remain unchanged.
  * - Fixed group kills leaving a dead battler's unremovable action as the
