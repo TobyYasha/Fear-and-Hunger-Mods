@@ -184,11 +184,6 @@ Imported.TY_DetailedEquip = true;
     SortHintOff: "[S] Auto Sort Changes: OFF",
   };
 
-  // Accept presets saved while the label was named OnHitDebuffs.
-  var LEGACY_LOCALIZATION_KEYS = {
-    Inflicts: "OnHitDebuffs",
-  };
-
   var localizationParams = PluginManager.parameters("TY_DetailedEquip") || {};
   var localizationPreset = {};
   try {
@@ -209,17 +204,9 @@ Imported.TY_DetailedEquip = true;
     localizationPreset = {};
   }
 
-  var hasLocalizedText = function (value) {
-    return value !== undefined && value !== null && String(value).trim() !== "";
-  };
-
   var localizedText = function (key) {
     var value = localizationPreset[key];
-    var legacyKey = LEGACY_LOCALIZATION_KEYS[key];
-    if (!hasLocalizedText(value) && legacyKey) {
-      value = localizationPreset[legacyKey];
-    }
-    if (!hasLocalizedText(value)) {
+    if (value === undefined || value === null || String(value).trim() === "") {
       return DEFAULT_LOCALIZATION[key];
     }
     return String(value);
@@ -840,31 +827,25 @@ Imported.TY_DetailedEquip = true;
     return false;
   };
 
-  Window_StatCompare.prototype.shouldDisplayInflictableNegativeStates = function (
-    stateEntries,
-  ) {
-    var context = this.getEquipmentDisplayContext();
-    if (!context) return true;
+  Window_StatCompare.prototype.shouldDisplayInflictableNegativeStates =
+    function (stateEntries) {
+      var context = this.getEquipmentDisplayContext();
+      if (!context) return true;
 
-    var actor = this._actor;
-    var currentItem = this.getEquippedItemAtSlot(context.slotId);
-    var item = context.preview ? context.item : currentItem;
-    if (
-      this.isWeaponEquipmentContext(
-        actor,
-        context.slotId,
-        currentItem,
-        item,
-      )
-    ) {
-      return true;
-    }
+      var actor = this._actor;
+      var currentItem = this.getEquippedItemAtSlot(context.slotId);
+      var item = context.preview ? context.item : currentItem;
+      if (
+        this.isWeaponEquipmentContext(actor, context.slotId, currentItem, item)
+      ) {
+        return true;
+      }
 
-    for (var i = 0; i < stateEntries.length; i++) {
-      if (stateEntries[i].change !== "unchanged") return true;
-    }
-    return this.itemContributesToNegativeStates(item, stateEntries);
-  };
+      for (var i = 0; i < stateEntries.length; i++) {
+        if (stateEntries[i].change !== "unchanged") return true;
+      }
+      return this.itemContributesToNegativeStates(item, stateEntries);
+    };
 
   Window_StatCompare.prototype.getInflictableNegativeStates = function (actor) {
     if (!actor || typeof actor.attackStates !== "function") return [];
